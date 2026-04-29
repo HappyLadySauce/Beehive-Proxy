@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/HappyLadySauce/Beehive-Proxy/internal/session"
-	_ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
 )
 
 type SQLite struct {
@@ -27,11 +27,17 @@ type SessionQuery struct {
 }
 
 func NewSQLite(path string) (*SQLite, error) {
-	db, err := sql.Open("sqlite3", path+"?_journal_mode=WAL&_busy_timeout=5000")
+	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err
 	}
 	s := &SQLite{db: db}
+	if _, err := db.Exec(`PRAGMA journal_mode=WAL;`); err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(`PRAGMA busy_timeout=5000;`); err != nil {
+		return nil, err
+	}
 	if err := s.migrate(); err != nil {
 		return nil, err
 	}
