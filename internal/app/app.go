@@ -23,6 +23,7 @@ type App struct {
 	proxy     *mitm.Proxy
 	store     *storage.SQLite
 	bus       *session.Bus
+	streamHub *session.StreamHub
 	assembler *session.Assembler
 	resolver  *process.Resolver
 	capture   *capture.Service
@@ -38,6 +39,7 @@ func New(_ context.Context, logger *zap.Logger) (*App, error) {
 	}
 
 	bus := session.NewBus(cfg.EventQueueSize)
+	streamHub := session.NewStreamHub()
 	resolver := process.NewResolver(2 * time.Second)
 	assembler := session.NewAssembler(30*time.Second, cfg.MaxBodyBytes, cfg.MaskHeaders, func(item session.AggregatedSession) {
 		saveCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -49,7 +51,7 @@ func New(_ context.Context, logger *zap.Logger) (*App, error) {
 
 	proxy := mitm.New(cfg.ProxyBind, bus, resolver, logger, cfg.MaxBodyBytes, cfg.EnableTLSDecrypt, cfg.UpstreamTimeout)
 	captureService := capture.NewService(logger, capture.NewRedirector(logger), store, proxy)
-	apiServer := api.New(cfg.APIBind, captureService, logger, cfg.ReadTimeout, cfg.WriteTimeout, bus.Snapshot)
+	apiServer := api.New(cfg.APIBind, captureService, logger, cfg.ReadTimeout, cfg.WriteTimeout, bus.Snapshot, streamHub)
 
 	return &App{
 		cfg:       cfg,
@@ -58,6 +60,7 @@ func New(_ context.Context, logger *zap.Logger) (*App, error) {
 		proxy:     proxy,
 		store:     store,
 		bus:       bus,
+		streamHub: streamHub,
 		assembler: assembler,
 		resolver:  resolver,
 		capture:   captureService,
@@ -77,7 +80,10 @@ func (a *App) Start(ctx context.Context) error {
 	a.wg.Add(1)
 	go func() {
 		defer a.wg.Done()
-		a.bus.Consume(runCtx, a.assembler.Ingest)
+		a.bus.Consume(runCtx, func(event session.Event) {
+			a.streamHub.Publish(event)
+			a.assembler.Ingest(event)
+		})
 	}()
 
 	a.wg.Add(1)

@@ -38,6 +38,18 @@ go run ./cmd/beehive-proxy/main.go
 - API：`http://127.0.0.1:18080`
 - Proxy：`127.0.0.1:18081`
 
+### 2.1) 启动前端控制台（React）
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+默认访问：`http://127.0.0.1:5173`
+
+前端开发代理已配置到后端 API（`/v1` 与 `/healthz`）。
+
 ### 3) 抓包操作流程
 
 1. 启动服务进程。
@@ -101,6 +113,7 @@ curl -X POST http://127.0.0.1:18080/v1/capture/stop ^
 - `internal/session`：事件总线与会话聚合
 - `internal/storage`：SQLite 存储
 - `docs`：架构与后续开发文档
+- `web`：React + Vite 前端控制台
 
 ## 文档导航
 
@@ -110,6 +123,7 @@ curl -X POST http://127.0.0.1:18080/v1/capture/stop ^
 - `docs/security-compliance.md`：安全与合规
 - `docs/roadmap.md`：迭代路线
 - `docs/windows-redirector.md`：Windows 重定向落地方案
+- `web/README.md`：前端联调与测试说明
 
 ## 合规说明
 

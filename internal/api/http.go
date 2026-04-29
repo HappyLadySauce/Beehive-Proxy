@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -19,10 +20,11 @@ type Server struct {
 	logger     *zap.Logger
 	svc        *capture.Service
 	metricsFn  func() map[string]int64
+	streamHub  *session.StreamHub
 }
 
-func New(bind string, svc *capture.Service, logger *zap.Logger, readTimeout time.Duration, writeTimeout time.Duration, metricsFn func() map[string]int64) *Server {
-	instance := &Server{svc: svc, logger: logger, metricsFn: metricsFn}
+func New(bind string, svc *capture.Service, logger *zap.Logger, readTimeout time.Duration, writeTimeout time.Duration, metricsFn func() map[string]int64, streamHub *session.StreamHub) *Server {
+	instance := &Server{svc: svc, logger: logger, metricsFn: metricsFn, streamHub: streamHub}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", instance.health)
 	mux.HandleFunc("/v1/metrics", instance.metrics)
@@ -149,10 +151,43 @@ func (s *Server) getSessionByID(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, item)
 }
 
-func (s *Server) streamEvents(w http.ResponseWriter, _ *http.Request) {
-	// English: SSE endpoint is reserved for future real-time broadcasting.
-	// 中文: 该 SSE 接口为后续实时广播预留，当前返回标准占位响应。
-	writeJSON(w, http.StatusNotImplemented, map[string]string{"message": "event streaming endpoint reserved"})
+func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
+	if s.streamHub == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"message": "event stream unavailable"})
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeErr(w, http.StatusInternalServerError, capture.ErrInternal, "streaming unsupported")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	ch := s.streamHub.Subscribe()
+	defer s.streamHub.Unsubscribe(ch)
+
+	heartbeat := time.NewTicker(20 * time.Second)
+	defer heartbeat.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-heartbeat.C:
+			_, _ = fmt.Fprint(w, ": keep-alive\n\n")
+			flusher.Flush()
+		case event := <-ch:
+			payload, err := json.Marshal(event)
+			if err != nil {
+				s.logger.Error("failed to marshal stream event", zap.Error(err))
+				continue
+			}
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", payload)
+			flusher.Flush()
+		}
+	}
 }
 
 func toInt(raw string) int {

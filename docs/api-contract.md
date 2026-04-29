@@ -87,7 +87,19 @@ Base URL: `http://127.0.0.1:18080`
 
 ## 6. GET /v1/stream/events
 
-实时事件推送预留接口（当前返回未实现）。
+实时事件 SSE 推送接口。
+
+### Response
+
+- `Content-Type: text/event-stream`
+- 每条消息格式：
+
+```text
+data: {"type":"response","streamKey":"...","timestamp":"..."}
+
+```
+
+- 服务端会定期发送心跳注释帧以保持连接。
 
 ## 错误模型
 

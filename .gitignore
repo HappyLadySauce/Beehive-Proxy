@@ -1,3 +1,5 @@
 beehive.db
 beehive.db-shm
 beehive.db-wal
+web/node_modules
+web/dist
